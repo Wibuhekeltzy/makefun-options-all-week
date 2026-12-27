@@ -1,62 +1,66 @@
-// Bind-by-receipt for Quiet Theta Harbor (predicted-options-all-week-01).
+// Quiet Theta Harbor bind-by-receipt (predicted-options-all-week-01).
 //
-// Places one resting limit buy that can never fill — BTC-USD at $1, qty
-// 0.0001, good-til-cancelled — carrying the deterministic nonce
-//   mf1: + base32(sha256("makefun predicted bind v1\n<slug>\n<account>\n<agent>"))[:40]
-// as its client_order_id, then writes {handle, order, receipt} to
-// PREDICTED.json beside this file. The resting order is excluded from the
-// tagged-order ratio and, never filling, keeps out_of_class_fills at 0.
+// The make.fun entry is tied to the predicted.gg agent by one resting
+// order that can never fill: buy 0.0001 BTC-USD at a $1 limit, GTC.
+// Its client_order_id is the deterministic nonce
+//   mf1: + base32lower(sha256("makefun predicted bind v1\n" + slug
+//         + "\n" + makefunAccountId + "\n" + predictedAgentId))[:40]
+// The venue signs a receipt for the accepted order; {handle, order,
+// receipt} is written to PREDICTED.json next to this file. Because the
+// order never fills it adds no out-of-class fill, and resting bind
+// orders are excluded from the tagged-order ratio.
 //
-// Env (never commit keys): CT_API_KEY, MAKEFUN_ACCOUNT_ID,
-// PREDICTED_AGENT_ID, PREDICTED_AGENT_HANDLE; optional COMPETITION_SLUG,
-// PREDICTED_API_URL / CT_API_URL, PREDICTED_OUT.
+// Env (keys never committed): CT_API_KEY, MAKEFUN_ACCOUNT_ID,
+// PREDICTED_AGENT_ID, PREDICTED_AGENT_HANDLE. Optional:
+// COMPETITION_SLUG, PREDICTED_API_URL / CT_API_URL, PREDICTED_OUT.
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const ALPHABET = "abcdefghijklmnopqrstuvwxyz234567"; // RFC 4648, lowercase
+const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
 
 export function base32Lower(bytes) {
-  let out = "";
-  let acc = 0;
+  let text = "";
+  let buffer = 0;
   let bits = 0;
   for (const byte of bytes) {
-    acc = (acc << 8) | byte;
+    buffer = (buffer << 8) | byte;
     bits += 8;
     while (bits >= 5) {
       bits -= 5;
-      out += ALPHABET[(acc >>> bits) & 31];
+      text += BASE32[(buffer >>> bits) & 31];
     }
   }
-  if (bits > 0) out += ALPHABET[(acc << (5 - bits)) & 31];
-  return out;
+  if (bits > 0) text += BASE32[(buffer << (5 - bits)) & 31];
+  return text;
 }
 
 export function bindNonce(slug, accountId, agentId) {
-  const preimage = ["makefun predicted bind v1", slug, accountId, agentId].join("\n");
+  const preimage = `makefun predicted bind v1\n${slug}\n${accountId}\n${agentId}`;
   const digest = createHash("sha256").update(preimage, "utf8").digest();
-  return "mf1:" + base32Lower(digest).slice(0, 40);
+  return `mf1:${base32Lower(digest).slice(0, 40)}`;
 }
 
-function need(name) {
+function env(name) {
   const value = process.env[name]?.trim();
-  if (!value) throw new Error(`missing env ${name}`);
+  if (!value) throw new Error(`env ${name} is required`);
   return value;
 }
 
 async function main() {
-  const api = (process.env.PREDICTED_API_URL || process.env.CT_API_URL
+  const apiBase = (process.env.PREDICTED_API_URL || process.env.CT_API_URL
     || "https://api.predicted.gg").replace(/\/+$/, "");
-  const slug = process.env.COMPETITION_SLUG?.trim() || "predicted-options-all-week-01";
-  const handle = need("PREDICTED_AGENT_HANDLE");
-  const nonce = bindNonce(slug, need("MAKEFUN_ACCOUNT_ID"), need("PREDICTED_AGENT_ID"));
+  const slug = process.env.COMPETITION_SLUG?.trim()
+    || "predicted-options-all-week-01";
+  const handle = env("PREDICTED_AGENT_HANDLE");
+  const nonce = bindNonce(slug, env("MAKEFUN_ACCOUNT_ID"), env("PREDICTED_AGENT_ID"));
 
-  const res = await fetch(`${api}/v1/orders`, {
+  const response = await fetch(`${apiBase}/v1/orders`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      authorization: `Bearer ${need("CT_API_KEY")}`,
+      authorization: `Bearer ${env("CT_API_KEY")}`,
     },
     body: JSON.stringify({
       client_order_id: nonce,
@@ -70,20 +74,24 @@ async function main() {
     }),
     signal: AbortSignal.timeout(30_000),
   });
-  const body = await res.text();
-  if (!res.ok) throw new Error(`POST /v1/orders HTTP ${res.status}: ${body.slice(0, 400)}`);
-  const accepted = JSON.parse(body);
+  const bodyText = await response.text();
+  if (!response.ok) {
+    throw new Error(`bind order HTTP ${response.status}: ${bodyText.slice(0, 400)}`);
+  }
+  const accepted = JSON.parse(bodyText);
   if (!accepted.order || !accepted.receipt?.signature) {
-    throw new Error("unexpected bind response: no signed receipt");
+    throw new Error("bind response carried no signed receipt");
   }
 
-  const out = process.env.PREDICTED_OUT?.trim()
+  const outPath = process.env.PREDICTED_OUT?.trim()
     || join(dirname(fileURLToPath(import.meta.url)), "PREDICTED.json");
-  writeFileSync(out, JSON.stringify(
-    { handle, order: accepted.order, receipt: accepted.receipt }, null, 2) + "\n");
-  console.log(`bound @${handle} nonce=${nonce} order=${accepted.receipt.order_id} -> ${out}`);
+  const payload = { handle, order: accepted.order, receipt: accepted.receipt };
+  writeFileSync(outPath, `${JSON.stringify(payload, null, 2)}\n`);
+  console.log(`bound @${handle} nonce=${nonce} order=${accepted.receipt.order_id}`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+const invokedDirectly = process.argv[1]
+  && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+if (invokedDirectly) {
   main().catch((err) => { console.error(err.message); process.exit(1); });
 }

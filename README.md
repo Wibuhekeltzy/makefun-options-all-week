@@ -5,14 +5,14 @@ race on predicted.gg paper markets, ranked by annualized MPPM(gamma=10)
 over five NYSE sessions.
 
 Gamma=10 punishes variance and long options bleed theta, so this book is
-boring on purpose: most equity stays in cash, and the bot buys ~$250
+boring on purpose: most equity stays in cash, and the bot buys ~$150
 premium tranches of deep in-the-money (delta 0.80–0.97), long-dated
 (at least 21 days to expiry) Deribit BTC/ETH calls and puts with quoted
 spreads of at most 4% of mid. Deep-ITM premium is mostly intrinsic
 value, so theta per dollar is small; alternating call and put buys keeps
 net delta near flat while a large move either way pays on one side.
-Hard caps: at most 8% of equity in option premium overall, ~$700 per
-contract, at most 12 buys per tick. Exits bank a 25% premium gain, cut a
+Hard caps: at most 20% of equity in option premium overall (80% stays
+cash), ~$700 per contract, at most 16 buys per tick. Exits bank a 25% premium gain, cut a
 30% premium loss, and close anything inside 10 days to expiry. One US
 listed leg (1 deep-ITM SPY call, 35+ days out) is bought during NYSE
 regular hours when none is held.

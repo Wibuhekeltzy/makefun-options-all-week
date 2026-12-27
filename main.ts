@@ -1,28 +1,29 @@
-// Quiet Theta Harbor — sandbox entrypoint (Node 22, offline, no secrets).
-// The grader only wants the bind receipt: copy PREDICTED.json, which sits
-// beside this file in the repo (/bot in the sandbox), to /output.
+// Quiet Theta Harbor sandbox entry (Node 22, stdlib only, offline).
+// The live options bot runs outside the sandbox; here we only hand the
+// grader the bind receipt. Before copying, sanity-check the receipt:
+// it must name the agent handle, the resting order must carry the
+// mf1:<40 base32> nonce, and the signed receipt must echo that nonce.
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const sourceDir = process.env.MAKEFUN_BOT_DIR ?? here;
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+const botDir = process.env.MAKEFUN_BOT_DIR ?? here;
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+const receiptFile = join(botDir, "PREDICTED.json");
 
-// Fail loudly on a malformed receipt rather than publishing a bad bind:
-// the file must parse, name the agent handle, and carry the mf1: nonce on
-// both the resting order and its signed receipt. The copy itself stays
-// byte-identical to the committed file (the grader runs this twice).
-const receiptPath = join(sourceDir, "PREDICTED.json");
-const parsed = JSON.parse(readFileSync(receiptPath, "utf8"));
-const nonce = parsed?.order?.client_order_id;
-if (!parsed?.handle || typeof nonce !== "string" || !/^mf1:[a-z2-7]{40}$/.test(nonce)) {
-  throw new Error("PREDICTED.json is missing its handle or mf1: bind nonce");
+const doc = JSON.parse(readFileSync(receiptFile, "utf8"));
+const nonce: unknown = doc?.order?.client_order_id;
+if (typeof doc?.handle !== "string" || doc.handle.length === 0) {
+  throw new Error("PREDICTED.json: handle missing");
 }
-if (parsed?.receipt?.client_order_id !== nonce || !parsed?.receipt?.signature) {
-  throw new Error("PREDICTED.json receipt does not match the bind order");
+if (typeof nonce !== "string" || !/^mf1:[a-z2-7]{40}$/.test(nonce)) {
+  throw new Error("PREDICTED.json: bind nonce malformed");
+}
+if (doc?.receipt?.client_order_id !== nonce || !doc?.receipt?.signature) {
+  throw new Error("PREDICTED.json: receipt does not match bind order");
 }
 
-mkdirSync(outputDir, { recursive: true });
-copyFileSync(receiptPath, join(outputDir, "PREDICTED.json"));
-console.log(`PREDICTED.json for @${parsed.handle} copied to ${outputDir}`);
+mkdirSync(outDir, { recursive: true });
+copyFileSync(receiptFile, join(outDir, "PREDICTED.json"));
+console.log(`bind receipt for @${doc.handle} -> ${join(outDir, "PREDICTED.json")}`);

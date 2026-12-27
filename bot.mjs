@@ -2,13 +2,13 @@
 //
 // MPPM(gamma=10) punishes variance, and long options bleed theta, so this
 // book is boring on purpose: most equity stays in cash and the bot buys
-// small tranches (~$250 premium) of deep in-the-money, long-dated Deribit
+// small tranches (~$150 premium) of deep in-the-money, long-dated Deribit
 // BTC/ETH calls AND puts (delta 0.80-0.97, expiry at least 21 days out,
 // quoted spread at most 4% of mid). Deep-ITM premium is mostly intrinsic
 // value, so theta per dollar is small; holding calls and puts on both
 // underlyings keeps net delta near flat while any large move pays on one
-// side. Hard caps: 8% of equity in option premium overall, ~$700 per
-// contract, at most 12 buys per tick, one side never dominates (buys
+// side. Hard caps: 20% of equity in option premium overall (80% cash), ~$700
+// per contract, at most 16 buys per tick, one side never dominates (buys
 // alternate call/put). Exits bank a 25% premium gain, cut a 30% premium
 // loss, and close anything inside 10 days to expiry so no position can
 // expire worthless in-window. One US listed leg (1 deep-ITM SPY call,
@@ -34,10 +34,10 @@ const API = (process.env.PREDICTED_API_URL || process.env.CT_API_URL
 const DERIBIT = "https://www.deribit.com/api/v2/public";
 const DAY = 86_400_000;
 
-const MAX_PREMIUM_FRAC = 0.08;   // whole book: at most 8% of equity in premium
+const MAX_PREMIUM_FRAC = 0.20;   // whole book: at most 20% of equity in premium, 80% cash
 const MAX_CONTRACT_USD = 700;    // per-contract premium cap
-const TRANCHE_USD = 250;         // premium per buy
-const MAX_BUYS_PER_TICK = 12;
+const TRANCHE_USD = 150;         // premium per buy (venue qty steps set the floor)
+const MAX_BUYS_PER_TICK = 16;
 const MIN_DAYS_TO_EXPIRY = 21;   // long-dated only: slow theta
 const EXIT_DAYS_TO_EXPIRY = 10;  // close before expiry risk
 const DELTA_MIN = 0.80;          // deep in the money
