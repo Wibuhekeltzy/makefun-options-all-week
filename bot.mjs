@@ -45,7 +45,7 @@ const DELTA_MAX = 0.97;
 const MAX_SPREAD_FRAC = 0.04;    // quoted spread at most 4% of mid
 const TAKE_PROFIT_FRAC = 1.25;   // bank +25% premium
 const STOP_FRAC = 0.70;          // cut -30% premium
-const EXPIRIES = ["29JAN27", "26FEB27", "26MAR27"];
+const EXPIRIES = ["29JAN27"]; // only expiry the venue lists (Feb/Mar refused unknown_symbol)
 
 function need(name) {
   const value = process.env[name]?.trim();
@@ -254,7 +254,7 @@ async function main() {
   const queues = { C: candidates.filter((c) => c.kind === "C"),
                    P: candidates.filter((c) => c.kind === "P") };
   let turn = "C";
-  while (summary.buys.length < MAX_BUYS_PER_TICK && premium + TRANCHE_USD <= premiumCap) {
+  while (summary.buys.filter((b) => !b.error).length < MAX_BUYS_PER_TICK && premium + TRANCHE_USD <= premiumCap) {
     const queue = queues[turn];
     turn = turn === "C" ? "P" : "C";
     const c = queue.shift();
